@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<!--
+  جدول أسعار جملة أونلاين — الصفحة الرئيسية
+  ==========================================
+  الملف ده هو الهيكل بس (العناصر اللي بتشوفها على الشاشة).
+  الألوان والشكل في ملف style.css
+  البرمجة والحسابات في ملف app.js
+  البيانات بتتخزن في قاعدة بيانات (Postgres على Neon) عن طريق سيرفر (Node.js)
+  — يعني نفس الأصناف بتظهر على أي موبايل أو كمبيوتر.
+-->
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="جملة أونلاين">
+  <meta name="description" content="جدول أسعار الجملة: كرتونة وقطعة، شراء وبيع، مع صافي الربح والتصدير والاستيراد من إكسيل">
+  <title>جدول أسعار جملة أونلاين</title>
+  <!-- عشان يتثبت على الشاشة الرئيسية زي التطبيقات (PWA) -->
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app" class="app">
+
+  <!-- ===== الشريط العلوي: الاسم + الأرقام السريعة + البحث ===== -->
+  <header class="topbar">
+    <div class="topbar-row">
+      <div class="brand">
+        <span class="brand-logo">ج</span>
+        <div class="brand-text">
+          <h1>جدول أسعار جملة أونلاين</h1>
+          <p>كرتونة وقطعة · شراء وبيع · ربح</p>
+        </div>
+      </div>
+      <button class="icon-btn" id="btnMenu" title="المزيد">⋯</button>
+    </div>
+
+    <!-- الأرقام اللي بتظهر فوق على طول من غير ما تدوس حاجة -->
+    <div class="kpis">
+      <div class="kpi">
+        <b id="kpiItems">٠</b>
+        <span>صنف</span>
+      </div>
+      <div class="kpi">
+        <b id="kpiProfit">٠</b>
+        <span>ربح الكرتونة</span>
+      </div>
+      <div class="kpi">
+        <b id="kpiPieceProfit">٠</b>
+        <span>ربح القطعة</span>
+      </div>
+      <div class="kpi">
+        <b id="kpiMargin">٠٪</b>
+        <span>نسبة الربح</span>
+      </div>
+    </div>
+
+    <!-- خانة «آخر تعديل»: أحدث تغيير حصل على أي صنف -->
+    <div class="last-edit" id="lastEdit">آخر تعديل: —</div>
+
+    <!-- خانة البحث -->
+    <div class="search">
+      <svg viewBox="0 0 24 24" class="search-icon" aria-hidden="true"><path d="M10 4a6 6 0 1 0 3.5 10.9l4.3 4.3 1.4-1.4-4.3-4.3A6 6 0 0 0 10 4Zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/></svg>
+      <input id="searchInput" type="search" inputmode="search" autocomplete="off" placeholder="ابحث عن أي صنف…">
+      <button class="search-clear" id="searchClear" title="مسح" hidden>×</button>
+    </div>
+
+    <!-- أزرار الشركات (الفلتر) -->
+    <div class="chips" id="companyChips"></div>
+  </header>
+
+  <!-- ===== الشاشات ===== -->
+  <main class="screens">
+
+    <!-- شاشة الجدول -->
+    <section id="screen-list" class="screen is-active">
+      <div class="list-toolbar">
+        <span id="listCount" class="list-count">٠ صنف</span>
+        <select id="sortSelect" class="sort-select" title="الترتيب">
+          <option value="company">ترتيب: الشركة</option>
+          <option value="name">ترتيب: الاسم</option>
+          <option value="profit">ترتيب: الربح</option>
+          <option value="new">ترتيب: الأحدث</option>
+        </select>
+      </div>
+      <div id="listWrap" class="list"></div>
+      <div id="emptyState" class="empty" hidden>
+        <div class="empty-icon">📋</div>
+        <h2>الجدول فاضي</h2>
+        <p>ابدأ بإضافة صنف، أو استورد ملف إكسيل عندك.</p>
+        <div class="empty-actions">
+          <button class="btn btn-primary" data-open-add>+ إضافة صنف</button>
+          <button class="btn btn-ghost" data-import>استيراد إكسيل</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- شاشة الأرباح -->
+    <!-- شاشة الشركات -->
+    <section id="screen-companies" class="screen">
+      <div class="profit-head">
+        <h2>الشركات / الموردين</h2>
+        <p>كل شركة وعدد أصنافها وإجمالي ربحها. اضغط على أي شركة تشوف أصنافها.</p>
+      </div>
+      <div id="companiesList" class="list"></div>
+      <div id="companiesEmpty" class="empty" hidden>
+        <div class="empty-icon">🏢</div>
+        <h2>مفيش شركات لسه</h2>
+        <p>اكتب اسم الشركة في أي صنف، وهتظهر هنا لوحدها.</p>
+      </div>
+    </section>
+
+    <section id="screen-profit" class="screen">
+      <div class="profit-head">
+        <h2>صافي الربح</h2>
+        <p>محسوب من سعر البيع ناقص سعر الشراء لكل صنف.</p>
+      </div>
+      <div class="profit-cards">
+        <div class="profit-card big">
+          <span>إجمالي ربح الكرتونة</span>
+          <b id="profitCarton">٠</b>
+          <small>مجموع (بيع الكرتونة − شراء الكرتونة) لكل الأصناف</small>
+        </div>
+        <div class="profit-card">
+          <span>إجمالي ربح القطعة</span>
+          <b id="profitPiece">٠</b>
+        </div>
+        <div class="profit-card">
+          <span>متوسط نسبة الربح</span>
+          <b id="profitMargin">٠٪</b>
+        </div>
+        <div class="profit-card">
+          <span>ربح الكرتونة لو اتباعت قطع</span>
+          <b id="profitCartonAsPieces">٠</b>
+          <small>عدد الوحدات داخل الكرتونة × ربح القطعة</small>
+        </div>
+      </div>
+      <div id="profitWarning" class="notice" hidden></div>
+      <h3 class="section-title">تفصيل كل صنف</h3>
+      <div id="profitList" class="list"></div>
+    </section>
+
+  <style>
+/* ===== فوتر Top Target Tech — آخر كل صفحة: لوجو + اسم الشركة + رقم + واتساب ===== */
+.ttt-credit{--ttt-fg:#6b584a;--ttt-line:rgba(23,17,13,.12);--ttt-wa:#1faa55;
+  border-top:1px solid var(--ttt-line);padding:14px 16px;font-size:12.5px;line-height:1.7;
+  color:var(--ttt-fg);text-align:center}
+.ttt-credit__in{max-width:1160px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;
+  justify-content:center;gap:10px 18px}
+.ttt-credit__brand{display:inline-flex;align-items:center;gap:9px;flex:0 0 auto}
+.ttt-credit__logo{height:22px;width:auto;display:block;opacity:.95}
+.ttt-credit__txt b{font-weight:800;letter-spacing:.2px;white-space:nowrap}
+.ttt-credit__contact{display:inline-flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;flex:0 0 auto}
+.ttt-credit__tel{display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none;
+  font-weight:700;direction:ltr;unicode-bidi:embed}
+.ttt-credit__tel:hover{text-decoration:underline}
+.ttt-credit__wa{display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:#fff;
+  background:var(--ttt-wa);border-radius:999px;padding:5px 11px;font-weight:700;font-size:12px;line-height:1}
+.ttt-credit__wa:hover{filter:brightness(1.08)}
+.ttt-credit__wa svg{width:14px;height:14px;flex:0 0 auto}
+/* نسخة الخلفية الغامقة (فوتر المطاعم مثلًا) */
+.ttt-credit--dark{--ttt-fg:#cbb9a5;--ttt-line:rgba(255,255,255,.14)}
+/* على الموبايل: اللوجو والكلام في سطر، والرقم وواتساب في سطر تحتهم */
+@media (max-width:520px){
+  .ttt-credit{padding:12px 14px;font-size:12px}
+  .ttt-credit__in{gap:9px 14px}
+  .ttt-credit__logo{height:20px}
+}
+/* الصفحات اللي فيها زرار عايم (السلة) فوق آخر المحتوى على الموبايل — مسافة زيادة تحته */
+@media (max-width:879px){
+  .ttt-credit--lift{padding-bottom:72px}
+}
+</style>
+<div class="ttt-credit" dir="rtl">
+  <div class="ttt-credit__in">
+    <span class="ttt-credit__brand">
+      <img class="ttt-credit__logo" src="data:image/png;base64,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" alt="Top Target Tech" height="22">
+      <span class="ttt-credit__txt">تم التطوير بواسطة <b>Top Target Tech</b></span>
+    </span>
+    <span class="ttt-credit__contact">
+      <a class="ttt-credit__tel" href="tel:+201004200795" aria-label="اتصل بـ Top Target Tech">0100 420 0795</a>
+      <a class="ttt-credit__wa" href="https://wa.me/201004200795" target="_blank" rel="noopener" aria-label="كلمنا على واتساب"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38c1.45.79 3.08 1.21 4.79 1.21 5.46 0 9.91-4.45 9.91-9.91S17.5 2 12.04 2m0 18.15c-1.5 0-2.97-.4-4.25-1.16l-.3-.18-3.12.82.83-3.04-.2-.31a8.2 8.2 0 0 1-1.26-4.37c0-4.54 3.7-8.24 8.3-8.244.54 0 8.24 3.7 8.24 8.24 0 4.55-3.7 8.24-8.24 8.24"/></svg> واتساب</a>
+    </span>
+  </div>
+</div>
+</main>
+
+  <!-- ===== الشريط السفلي ===== -->
+  <nav class="tabbar" id="tabbar">
+    <button class="tab is-active" data-screen="list">
+      <span class="tab-ico">▤</span><span>الجدول</span>
+    </button>
+    <button class="tab" data-screen="companies">
+      <span class="tab-ico">🏢</span><span>الشركات</span>
+    </button>
+    <button class="tab" data-screen="profit">
+      <span class="tab-ico">٪</span><span>الأرباح</span>
+    </button>
+    <button class="tab tab-add" data-open-add>
+      <span class="tab-ico">＋</span><span>إضافة</span>
+    </button>
+    <button class="tab" data-sheet="excel">
+      <span class="tab-ico">⤓</span><span>إكسيل</span>
+    </button>
+    <button class="tab" data-sheet="share">
+      <span class="tab-ico">↗</span><span>مشاركة</span>
+    </button>
+  </nav>
+
+  <button id="fab" class="fab" data-open-add title="إضافة صنف">＋</button>
+</div>
+
+<!-- ===== نافذة إضافة/تعديل صنف ===== -->
+<div class="sheet-backdrop" id="backdrop" hidden></div>
+
+<div class="sheet" id="itemSheet" hidden>
+  <div class="sheet-grip"></div>
+  <div class="sheet-head">
+    <h2 id="sheetTitle">إضافة صنف</h2>
+    <button class="icon-btn" data-close-sheet>×</button>
+  </div>
+  <form id="itemForm" class="sheet-body" autocomplete="off">
+    <input type="hidden" id="f-id">
+    <p class="item-meta" id="itemMeta" hidden></p>
+    <label class="field">
+      <span>اسم الصنف</span>
+      <input id="f-name" type="text" required placeholder="مثال: عبوة بسمة ملون فاخر ٥٠ جم">
+    </label>
+    <label class="field">
+      <span>الشركة / المورد</span>
+      <input id="f-company" type="text" list="companiesDatalist" placeholder="مثال: شركة بسمة">
+      <small>اكتب شركة جديدة أو اختار شركة موجودة من القائمة</small>
+    </label>
+    <datalist id="companiesDatalist"></datalist>
+    <label class="field">
+      <span>عدد الوحدات داخل الكرتونة <b style="color:#b91c1c">*</b></span>
+      <input id="f-pack" type="number" inputmode="numeric" min="1" step="1" placeholder="مثال: ١٢" required>
+      <small>عليه بيتحسب سعر القطعة أوتوماتيك (سعر الكرتونة ÷ عدد الوحدات)</small>
+    </label>
+
+    <div class="field-group">
+      <div class="field-group-title buy">أسعار الشراء (اللي بتشتري بيه)</div>
+      <div class="field-row">
+        <label class="field">
+          <span>سعر الكرتونة</span>
+          <input id="f-buyCarton" type="number" inputmode="decimal" min="0" step="0.01" placeholder="—">
+        </label>
+        <label class="field">
+          <span>سعر القطعة</span>
+          <input id="f-buyPiece" type="number" inputmode="decimal" min="0" step="0.01" placeholder="—">
+        </label>
+      </div>
+    </div>
+
+    <div class="field-group">
+      <div class="field-group-title sell">أسعار البيع (اللي بتبيع بيه)</div>
+      <div class="field-row">
+        <label class="field">
+          <span>سعر الكرتونة</span>
+          <input id="f-sellCarton" type="number" inputmode="decimal" min="0" step="0.01" placeholder="—">
+        </label>
+        <label class="field">
+          <span>سعر القطعة</span>
+          <input id="f-sellPiece" type="number" inputmode="decimal" min="0" step="0.01" placeholder="—">
+        </label>
+      </div>
+    </div>
+
+    <!-- معاينة الربح بتتحدث وانت بتكتب -->
+    <div class="live-preview" id="livePreview"></div>
+
+    <div class="sheet-actions">
+      <button type="submit" class="btn btn-primary">حفظ</button>
+      <button type="button" class="btn btn-ghost" data-close-sheet>إلغاء</button>
+      <button type="button" class="btn btn-danger" id="btnDelete" hidden>حذف</button>
+    </div>
+  </form>
+</div>
+
+<!-- ===== نافذة إكسيل ===== -->
+<div class="sheet" id="excelSheet" hidden>
+  <div class="sheet-grip"></div>
+  <div class="sheet-head">
+    <h2>إكسيل</h2>
+    <button class="icon-btn" data-close-sheet>×</button>
+  </div>
+  <div class="sheet-body">
+    <button class="big-action" id="btnExport">
+      <span class="big-action-ico">⤓</span>
+      <span><b>تصدير الجدول</b><small>ينزّل ملف .xlsx فيه كل الأصناف والأرباح</small></span>
+    </button>
+    <button class="big-action" id="btnImport">
+      <span class="big-action-ico">⤒</span>
+      <span><b>استيراد ملف إكسيل</b><small>يقرأ ملف بنفس الأعمدة ويضيفه للجدول</small></span>
+    </button>
+    <label class="field">
+      <span>تصدير شركة واحدة بس</span>
+      <select id="exportCompany" class="plain-select"></select>
+    </label>
+    <label class="check-field">
+      <input type="checkbox" id="expHistory">
+      <span>مع سجل الأسعار (شيت تاني فيه كل التغييرات)</span>
+    </label>
+    <input id="fileInput" type="file" accept=".xlsx,.xls,.csv" hidden>
+    <p class="hint">أعمدة الملف: اسم الصنف · الشركة · عدد الوحدات داخل الكرتونة · سعر الكرتونة (شراء) · سعر القطعة (شراء) · سعر الكرتونة (بيع) · سعر القطعة (بيع) · تاريخ الإضافة</p>
+  </div>
+</div>
+
+<!-- ===== نافذة سجل الأسعار ===== -->
+<div class="sheet" id="historySheet" hidden>
+  <div class="sheet-grip"></div>
+  <div class="sheet-head">
+    <h2 id="historyTitle">سجل الأسعار</h2>
+    <button class="icon-btn" data-close-sheet>×</button>
+  </div>
+  <div class="sheet-body">
+    <p class="hint">كل تغيير في الأسعار أو عدد الوحدات بيتسجل هنا بتاريخه. دوس «رجّع القيمة القديمة» عشان ترجّعها — والرجوع نفسه بيتسجل كحركة جديدة.</p>
+    <div id="historyList" class="hist-list"></div>
+    <div class="sheet-actions">
+      <button type="button" class="btn btn-ghost" data-close-sheet>إغلاق</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== نافذة المشاركة ===== -->
+<div class="sheet" id="shareSheet" hidden>
+  <div class="sheet-grip"></div>
+  <div class="sheet-head">
+    <h2>مشاركة</h2>
+    <button class="icon-btn" data-close-sheet>×</button>
+  </div>
+  <div class="sheet-body">
+    <button class="big-action" id="btnShotScreen">
+      <span class="big-action-ico">📷</span>
+      <span><b>سكرين شوت للشاشة اللي أنا فيها</b><small>صورة تبعتها واتساب أو تحفظها</small></span>
+    </button>
+    <button class="big-action" id="btnShotList">
+      <span class="big-action-ico">🗒️</span>
+      <span><b>إرسال القائمة كلها</b><small>صورة واحدة فيها كل الأصناف والأرباح</small></span>
+    </button>
+    <button class="big-action" id="btnShotItem">
+      <span class="big-action-ico">🏷️</span>
+      <span><b>إرسال صنف واحد</b><small>اختار الصنف وتطلع صورة بكارت الصنف</small></span>
+    </button>
+    <div id="itemPicker" class="picker" hidden></div>
+  </div>
+</div>
+
+<!-- ===== نافذة المزيد ===== -->
+<div class="sheet" id="moreSheet" hidden>
+  <div class="sheet-grip"></div>
+  <div class="sheet-head">
+    <h2>المزيد</h2>
+    <button class="icon-btn" data-close-sheet>×</button>
+  </div>
+  <div class="sheet-body">
+    <button class="big-action" id="btnAddFromMore">
+      <span class="big-action-ico">＋</span>
+      <span><b>إضافة صنف جديد</b><small>اكتب بيانات الصنف وأسعاره</small></span>
+    </button>
+    <button class="big-action" id="btnBackup">
+      <span class="big-action-ico">💾</span>
+      <span><b>نسخة احتياطية (ملف JSON)</b><small>كل بياناتك في ملف صغير تقدر ترجعه في أي وقت</small></span>
+    </button>
+    <button class="big-action" id="btnRestore">
+      <span class="big-action-ico">↩️</span>
+      <span><b>استرجاع نسخة احتياطية</b><small>يرجع البيانات من ملف JSON</small></span>
+    </button>
+    <input id="jsonInput" type="file" accept=".json" hidden>
+    <p class="hint">البيانات محفوظة على تليفونك بس (في المتصفح). لو مسحت بيانات المتصفح هتتمسح، فخد نسخة احتياطية كل فترة.</p>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<!-- مكان بيتحط فيه الكارت اللي بنصوره (مخفي عن الشاشة) -->
+<div id="shareStage" class="share-stage" aria-hidden="true"></div>
+
+<!-- المكتبات: إكسيل + تصوير الشاشة -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<!-- برمجة التطبيق -->
+<script src="app.js"></script>
+<!-- تسجيل الـ Service Worker: بيخلي التطبيق يفتح من غير نت بعد أول مرة -->
+<script>
+  if('serviceWorker' in navigator){
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+  }
+</script>
+</body>
+</html>
