@@ -1,0 +1,20 @@
+{
+  "name": "gumla-prices",
+  "version": "2.0.0",
+  "description": "جدول أسعار جملة أونلاين — نسخة بسيرفر وقاعدة بيانات (Neon + Render)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "pg": "^8.11.5"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "private": true,
+  "devDependencies": {
+    "pg-mem": "^3.0.14"
+  }
+}
