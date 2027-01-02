@@ -34,60 +34,6 @@ app.use((req, res, next) => {
   next();
 });
 
-/* ---------- ١.٦) كلمة سر التعديل ---------- */
-/* القراءة (شوف الأسعار وشاركها) فضلت مفتوحة زي ما هي.
-   التعديل والحذف بس هو اللي بقى محتاج كلمة سر، عشان اللينك لوحده
-   ما يبقاش كفاية يعدّل أسعارك. */
-const ADMIN_PASSWORD = String(process.env.ADMIN_PASSWORD || '');
-/* مفتاح توقيع الجلسات: من متغير بيئة، وإلا مشتق من كلمة السر نفسها
-   عشان الجلسة ما تقعش كل مرة السيرفر يقوم (الخطة المجانية بتنام). */
-const SESSION_SECRET = process.env.SESSION_SECRET || crypto.createHash('sha256').update('gumla:' + ADMIN_PASSWORD).digest('hex');
-if (!process.env.SESSION_SECRET) console.warn('SESSION_SECRET مش متحدد — الجلسات هتضيع مع أي ريستارت.');
-if (!ADMIN_PASSWORD) console.warn('ADMIN_PASSWORD مش متحدد — التعديل مقفول لحد ما يتحط.');
-const TOKEN_TTL = 7 * 24 * 60 * 60 * 1000;
-const COOKIE_NAME = 'gumla_admin';
-function signExp(exp){ return crypto.createHmac('sha256', SESSION_SECRET).update(String(exp)).digest('hex'); }
-function newToken(){ const exp = Date.now() + TOKEN_TTL; return exp + '.' + signExp(exp); }
-function tokenValid(t){
-  const parts = String(t || '').split('.');
-  if (parts.length !== 2) return false;
-  const exp = Number(parts[0]);
-  if (!exp || exp < Date.now()) return false;
-  const want = Buffer.from(signExp(exp)), got = Buffer.from(parts[1]);
-  if (want.length !== got.length) return false;
-  return crypto.timingSafeEqual(want, got);
-}
-function readCookie(req, name){
-  const raw = String(req.get('cookie') || '');
-  const m = raw.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
-  return m ? decodeURIComponent(m[1]) : '';
-}
-function isAdmin(req){ return tokenValid(readCookie(req, COOKIE_NAME)); }
-function needAdmin(req, res, next){
-  if (!isAdmin(req)) return res.status(401).json({ error: 'unauthorized' });
-  next();
-}
-function passwordOk(pw){
-  if (!ADMIN_PASSWORD) return false;
-  const a = crypto.createHash('sha256').update(String(pw)).digest();
-  const b = crypto.createHash('sha256').update(ADMIN_PASSWORD).digest();
-  return crypto.timingSafeEqual(a, b);
-}
-const LOGIN_TRIES = new Map();
-function loginBlocked(ip){
-  const rec = LOGIN_TRIES.get(ip);
-  if (!rec) return 0;
-  if (Date.now() - rec.t > 15 * 60 * 1000) { LOGIN_TRIES.delete(ip); return 0; }
-  return rec.n >= 5 ? Math.ceil((15 * 60 * 1000 - (Date.now() - rec.t)) / 1000) : 0;
-}
-function loginFailed(ip){
-  const now = Date.now();
-  const rec = LOGIN_TRIES.get(ip);
-  if (!rec || now - rec.t > 15 * 60 * 1000) { LOGIN_TRIES.set(ip, { n: 1, t: now }); return; }
-  rec.n++; rec.t = now;
-  if (LOGIN_TRIES.size > 5000) LOGIN_TRIES.clear();
-}
-
 /* ---------- ١) الاتصال بقاعدة البيانات ---------- */
 
 // رابط الداتابيز بييجي من متغير بيئة اسمه DATABASE_URL
@@ -205,21 +151,6 @@ async function everHadData(){
 /* ---------- ٤) الـ API ---------- */
 
 // هل الجهاز ده داخل بكلمة السر؟
-app.get('/api/session', (req, res) => res.json({ ok: isAdmin(req) }));
-
-// الدخول بكلمة السر — بيدّي كوكي موقّع لمدة ٧ أيام
-app.post('/api/login', (req, res) => {
-  const ip = String(req.ip || 'na');
-  const wait = loginBlocked(ip);
-  if (wait) return res.status(429).json({ error: 'محاولات كتير — جرّب بعد ' + Math.ceil(wait / 60) + ' دقيقة' });
-  const pw = (req.body && req.body.password) || '';
-  if (!passwordOk(pw)) { loginFailed(ip); return res.status(401).json({ error: 'كلمة السر غلط' }); }
-  LOGIN_TRIES.delete(ip);
-  res.setHeader('Set-Cookie', COOKIE_NAME + '=' + encodeURIComponent(newToken()) +
-    '; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=' + Math.floor(TOKEN_TTL / 1000));
-  res.json({ ok: true });
-});
-
 // فحص سريع إن السيرفر والداتابيز شغالين
 app.get('/api/health', async (req, res) => {
   try{
