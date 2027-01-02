@@ -49,30 +49,12 @@ const state = {
 const API_BASE = '/api';
 
 // دالة واحدة بنكلم بيها السيرفر. بترجّع الرد، ولو فيه مشكلة بترمي رسالة فيها السبب.
-// لو السيرفر قال «مش مسموح» (401) بنسأل كلمة السر مرة واحدة، وبعدين نعيد الطلب.
-// القراءة مش محتاجة كلمة سر — التعديل والحذف بس.
-async function askPassword(){
-  const pw = prompt('كلمة سر التعديل:');
-  if(!pw) return false;
-  try{
-    const r = await fetch(API_BASE + '/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password: pw })
-    });
-    return r.ok;
-  }catch(e){ return false; }
-}
-
 async function api(path, options){
   const opts = {
     headers: { 'Content-Type': 'application/json' },
     ...(options || {})
   };
-  let res = await fetch(API_BASE + path, opts);
-  if(res.status === 401){
-    if(await askPassword()) res = await fetch(API_BASE + path, opts);
-  }
+  const res = await fetch(API_BASE + path, opts);
   if(!res.ok){
     let msg = 'السيرفر رفض الطلب (' + res.status + ')';
     try{ const j = await res.json(); if(j && j.error) msg = j.error; }catch(e){}
