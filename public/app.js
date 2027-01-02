@@ -39,7 +39,8 @@ const state = {
   company: 'all',     // الشركة المختارة
   sort: 'company',    // الترتيب
   sheetSel: [],       // الأصناف المختارة في «ورقة أصناف» (معرّفات)
-  sheetQuery: ''      // البحث جوه شاشة الورقة
+  sheetQuery: '',     // البحث جوه شاشة الورقة
+  paperCols: { company:true, pack:true, carton:true, piece:true }   // أعمدة الورقة
 };
 
 // مفتاح حفظ اختيار الورقة على الجهاز (عشان ما يتلخبطش كل مرة يفتح)
@@ -264,6 +265,13 @@ function renderChips(){
     const active = state.company === c ? ' is-active' : '';
     return `<button class="chip chip-company${active}" data-company="${escapeAttr(c)}">${escapeHtml(label)}</button>`;
   }).join('');
+
+  // زر «صنف في الشركة» بيظهر بس لما يكون فيه شركة مختارة
+  const addBtn = $('#btnAddToCompany');
+  if(addBtn){
+    addBtn.hidden = state.company === 'all';
+    if(state.company !== 'all') addBtn.textContent = '＋ صنف في ' + state.company;
+  }
 
   // ملاحظة: فلتر الأقسام اتشال بناءً على طلب محمود — البحث والشركات بس.
 }
@@ -524,6 +532,8 @@ function openAdd(){
   $('#sheetTitle').textContent = 'إضافة صنف';
   $('#itemForm').reset();
   $('#f-id').value = '';
+  // لو هو واقف على شركة في الفلتر، الصنف الجديد يتحفظ تحتها على طول
+  if(state.company && state.company !== 'all') $('#f-company').value = state.company;
   $('#btnDelete').hidden = true;
   $('#itemMeta').hidden = true;
   updateLivePreview();
@@ -1029,6 +1039,17 @@ function paperItems(){
     String(a.name).localeCompare(String(b.name), 'ar'));
 }
 
+// الأصناف اللي شاشة الورقة بتعرضها دلوقتي:
+// بتحترم فلتر الشركة اللي فوق (الشركات) + خانة البحث بتاعة الشاشة.
+function sheetVisibleItems(){
+  const q = norm(state.sheetQuery);
+  return state.items.filter(it => {
+    if(state.company !== 'all' && (it.company || '').trim() !== state.company) return false;
+    if(!q) return true;
+    return norm(it.name).includes(q) || norm(it.company).includes(q);
+  });
+}
+
 // شاشة الاختيار: كل الأصناف بعلامة صح جنب اللي مختاره
 function renderSheetPicker(){
   const box = $('#sheetPicker');
@@ -1040,12 +1061,17 @@ function renderSheetPicker(){
   state.sheetSel = state.sheetSel.filter(id => ids.has(id));
   if(state.sheetSel.length !== before) saveSheetSel();
 
-  const q = norm(state.sheetQuery);
-  const list = state.items.filter(it => !q || norm(it.name).includes(q) || norm(it.company).includes(q));
+  const list = sheetVisibleItems();
   const set = new Set(state.sheetSel);
 
   $('#sheetCount').textContent = 'مختار: ' + selectedItems().length;
   $('#sheetPickerEmpty').hidden = state.items.length > 0;
+
+  // مفيش أصناف في الفلتر الحالي (شركة أو بحث)
+  if(!list.length && state.items.length){
+    box.innerHTML = '<div class="pick-empty">مفيش أصناف في الفلتر ده.</div>';
+    return;
+  }
 
   const sorted = list.slice().sort((a,b) =>
     String(a.company || '').localeCompare(String(b.company || ''), 'ar') ||
@@ -1069,37 +1095,48 @@ function renderSheetPicker(){
 }
 
 // الورقة نفسها: نفس الشكل في المعاينة والتصوير والطباعة
+// والأعمدة اللي بتظهر هي اللي هو مختارها من «الأعمدة اللي تظهر في الورقة».
 function paperHtml(){
   const items = paperItems();
+  const cols = state.paperCols || { company:true, pack:true, carton:true, piece:true };
+
+  const head = ['<th>الصنف</th>'];
+  if(cols.company) head.push('<th>الشركة</th>');
+  if(cols.pack)    head.push('<th>عدد/كرتونة</th>');
+  if(cols.carton)  head.push('<th>الكلي (كرتونة)</th>');
+  if(cols.piece)   head.push('<th>الجزئي (كيس)</th>');
+
   const rows = items.map(it => {
     const c = calc(it);
-    return '<tr>' +
-      '<td class="pn">' + escapeHtml(it.name) + '</td>' +
-      '<td class="pc">' + escapeHtml(it.company || '—') + '</td>' +
-      '<td class="pk">' + (c.pack ? c.pack : '—') + '</td>' +
-      '<td class="pv">' + fmt(c.sellC) + '</td>' +
-      '<td class="pv">' + fmt(c.sellP) + '</td>' +
-    '</tr>';
+    const cells = ['<td class="pn">' + escapeHtml(it.name) + '</td>'];
+    if(cols.company) cells.push('<td class="pc">' + escapeHtml(it.company || '—') + '</td>');
+    if(cols.pack)    cells.push('<td class="pk">' + (c.pack ? c.pack : '—') + '</td>');
+    if(cols.carton)  cells.push('<td class="pv">' + fmt(c.sellC) + '</td>');
+    if(cols.piece)   cells.push('<td class="pv">' + fmt(c.sellP) + '</td>');
+    return '<tr>' + cells.join('') + '</tr>';
   }).join('');
 
   return '<div class="shot paper">' +
     '<div class="shot-head"><div><div class="shot-title">ورقة أسعار</div>' +
     '<div class="shot-sub">' + new Date().toLocaleDateString('ar-EG') + ' · ' + items.length + ' صنف</div></div>' +
     '<div class="shot-sub">جملة أونلاين</div></div>' +
-    '<table class="paper-table"><thead><tr>' +
-      '<th>الصنف</th><th>الشركة</th><th>عدد/كرتونة</th><th>الكلي (كرتونة)</th><th>الجزئي (كيس)</th>' +
-    '</tr></thead><tbody>' + rows + '</tbody></table>' +
+    '<table class="paper-table"><thead><tr>' + head.join('') + '</tr></thead><tbody>' + rows + '</tbody></table>' +
     '<div class="shot-foot">تم التطوير بواسطة Top Target Tech · 0100 420 0795</div></div>';
 }
 
-// نفس الورقة كلام جاهز للنسخ في واتساب
+// نفس الورقة كلام جاهز للنسخ في واتساب (بنفس الأعمدة المختارة)
 function paperText(){
   const items = paperItems();
+  const cols = state.paperCols || { company:true, pack:true, carton:true, piece:true };
   const lines = ['ورقة أسعار — ' + new Date().toLocaleDateString('ar-EG'), ''];
   items.forEach(it => {
     const c = calc(it);
-    const comp = it.company ? ' (' + it.company + ')' : '';
-    lines.push('• ' + it.name + comp + ': كرتونة ' + fmt(c.sellC) + ' · كيس ' + fmt(c.sellP));
+    const parts = [];
+    if(cols.pack)   parts.push('عدد ' + (c.pack ? c.pack : '—'));
+    if(cols.carton) parts.push('كرتونة ' + fmt(c.sellC));
+    if(cols.piece)  parts.push('كيس ' + fmt(c.sellP));
+    const comp = (cols.company && it.company) ? ' (' + it.company + ')' : '';
+    lines.push('• ' + it.name + comp + (parts.length ? ': ' + parts.join(' · ') : ''));
   });
   lines.push('', 'جملة أونلاين');
   return lines.join('\n');
@@ -1108,6 +1145,7 @@ function paperText(){
 // فتح معاينة الورقة
 function openPaper(){
   if(!selectedItems().length){ toast('علّم على صنف واحد على الأقل الأول'); return; }
+  syncColsInputs();
   $('#paperPreview').innerHTML = paperHtml();
   openSheet('#paperSheet');
 }
@@ -1149,6 +1187,100 @@ function switchScreen(name){
   window.scrollTo({ top:0, behavior:'smooth' });
 }
 
+/* ---------- ٦-د) أعمدة الورقة: هو يختار اللي يظهر قبل الطباعة أو المشاركة ---------- */
+
+// الأعمدة المتاحة في الورقة (الصنف دايماً ظاهر)
+const PAPER_COLS = ['company', 'pack', 'carton', 'piece'];
+const COLS_KEY = 'gumla_paper_cols_v1';
+
+// نقرا اختيار الأعمدة المحفوظ على الجهاز (كلها ظاهرة افتراضيًا)
+function loadPaperCols(){
+  const cols = { company:true, pack:true, carton:true, piece:true };
+  try{
+    const raw = localStorage.getItem(COLS_KEY);
+    if(raw){
+      const saved = JSON.parse(raw);
+      PAPER_COLS.forEach(k => { if(typeof saved[k] === 'boolean') cols[k] = saved[k]; });
+    }
+  }catch(e){}
+  state.paperCols = cols;
+}
+
+function savePaperCols(){
+  try{ localStorage.setItem(COLS_KEY, JSON.stringify(state.paperCols)); }catch(e){}
+}
+
+// نطابق الكاسرات مع الاختيار المحفوظ
+function syncColsInputs(){
+  $$('#colsPicker [data-col]').forEach(cb => {
+    cb.checked = state.paperCols[cb.dataset.col] !== false;
+  });
+}
+
+// فيه عمود سعر واحد على الأقل لازم يظهر
+function atLeastOnePrice(){
+  return state.paperCols.carton || state.paperCols.piece;
+}
+
+/* ---------- ٦-هـ) إضافة شركة وأصنافها: شركة مرة واحدة، وبعدها أصنافها ورا بعض ---------- */
+
+let companySession = { company:'', count:0, names:[] };
+
+function openCompanyAdd(){
+  companySession = { company: state.company !== 'all' ? state.company : '', count:0, names:[] };
+  $('#c-company').value = companySession.company;
+  ['#c-name','#c-pack','#c-buyCarton','#c-sellCarton','#c-sellPiece'].forEach(s => { $(s).value = ''; });
+  renderCompanyAdded();
+  openSheet('#companySheet');
+  setTimeout(() => $(companySession.company ? '#c-name' : '#c-company').focus(), 220);
+}
+
+function renderCompanyAdded(){
+  const box = $('#companyAdded');
+  if(!box) return;
+  if(!companySession.count){ box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  box.innerHTML = '<b>اتضاف ' + companySession.count + ' صنف لـ ' + escapeHtml(companySession.company || 'بدون شركة') + '</b>' +
+    '<div class="ca-list">' + companySession.names.slice(-10).map(n => '<span class="ca-item">' + escapeHtml(n) + '</span>').join('') + '</div>';
+}
+
+// إضافة صنف من شاشة الشركة (بيفضل واقف في نفس الشاشة عشان يدخّل اللي بعده)
+async function addCompanyItem(){
+  const company = $('#c-company').value.trim();
+  const name = $('#c-name').value.trim();
+  if(!company){ toast('اكتب اسم الشركة الأول'); $('#c-company').focus(); return; }
+  if(!name){ toast('اكتب اسم الصنف'); $('#c-name').focus(); return; }
+
+  const pack = num($('#c-pack').value);
+  const buyCarton = num($('#c-buyCarton').value);
+  const sellCarton = num($('#c-sellCarton').value);
+  const sellPiece = num($('#c-sellPiece').value);
+  const now = Date.now();
+
+  const it = {
+    id: uid(), name, company, pack,
+    buyCarton,
+    // سعر شراء الكيس بيتحسب من الكرتونة لو عدد الوحدات موجود
+    buyPiece: (buyCarton !== null && pack) ? Number(round2(buyCarton / pack)) : null,
+    sellCarton, sellPiece,
+    createdAt: now, updatedAt: now, history: []
+  };
+
+  try{
+    const saved = await apiSaveItem(it);
+    state.items.unshift(saved);
+  }catch(e){ await recoverFromError(e); return; }
+
+  companySession.company = company;
+  companySession.count++;
+  companySession.names.push(name);
+  ['#c-name','#c-pack','#c-buyCarton','#c-sellCarton','#c-sellPiece'].forEach(s => { $(s).value = ''; });
+  renderCompanyAdded();
+  renderAll();
+  toast('اتضاف: ' + name);
+  $('#c-name').focus();
+}
+
 /* ---------- ٧) ربط الأزرار (Events) ---------- */
 
 function bindEvents(){
@@ -1167,7 +1299,7 @@ function bindEvents(){
     const b = e.target.closest('.chip');
     if(!b) return;
     state.company = b.dataset.company;
-    renderChips(); renderList();
+    renderChips(); renderList(); renderSheetPicker();
   });
 
   // الترتيب
@@ -1269,10 +1401,9 @@ function bindEvents(){
     renderSheetPicker();
   });
   $('#btnSheetAll').addEventListener('click', () => {
-    const q = norm(state.sheetQuery);
-    const list = state.items.filter(it => !q || norm(it.name).includes(q) || norm(it.company).includes(q));
+    // بيختار الأصناف اللي ظاهرة دلوقتي بس (الشركة المختارة + البحث)
     const set = new Set(state.sheetSel);
-    list.forEach(it => set.add(it.id));
+    sheetVisibleItems().forEach(it => set.add(it.id));
     state.sheetSel = Array.from(set);
     saveSheetSel();
     renderSheetPicker();
@@ -1291,6 +1422,33 @@ function bindEvents(){
     setTimeout(() => shootHtml(html, 'ورقة-أسعار-' + Date.now() + '.png', 'ورقة أسعار'), 260);
   });
   $('#btnPaperCopy').addEventListener('click', copyPaper);
+
+  // اختيار أعمدة الورقة
+  $('#colsPicker').addEventListener('change', e => {
+    const cb = e.target.closest('[data-col]');
+    if(!cb) return;
+    const next = Object.assign({}, state.paperCols, { [cb.dataset.col]: cb.checked });
+    // لازم يفضل عمود سعر واحد على الأقل
+    if(!next.carton && !next.piece){
+      cb.checked = true;
+      toast('سيب عمود سعر واحد على الأقل');
+      return;
+    }
+    state.paperCols = next;
+    savePaperCols();
+    $('#paperPreview').innerHTML = paperHtml();
+  });
+
+  // إضافة شركة وأصنافها
+  $('#btnCompanyAdd').addEventListener('click', () => { closeSheets(); openCompanyAdd(); });
+  $('#btnCompanyAddItem').addEventListener('click', addCompanyItem);
+  $('#btnCompanyDone').addEventListener('click', () => {
+    closeSheets();
+    if(companySession.count) toast('خلصت — اتضاف ' + companySession.count + ' صنف لـ ' + companySession.company);
+  });
+
+  // إضافة صنف جوه الشركة المختارة من الجدول
+  $('#btnAddToCompany').addEventListener('click', openAdd);
   $('#btnPaperPrint').addEventListener('click', printPaper);
 
   // خلفية النافذة تقفلها
@@ -1305,6 +1463,7 @@ function bindEvents(){
 // بدء التطبيق: بنجيب البيانات من السيرفر الأول، وبعدها نشغّل الشاشة
 async function startApp(){
   loadSheetSel();
+  loadPaperCols();
   bindEvents();
   try{
     await loadData();

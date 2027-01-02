@@ -83,6 +83,7 @@
     <section id="screen-list" class="screen is-active">
       <div class="list-toolbar">
         <span id="listCount" class="list-count">٠ صنف</span>
+        <button type="button" class="mini-btn" id="btnAddToCompany" hidden>＋ صنف في الشركة</button>
         <select id="sortSelect" class="sort-select" title="الترتيب">
           <option value="company">ترتيب: الشركة</option>
           <option value="name">ترتيب: الاسم</option>
@@ -396,6 +397,10 @@
     <button class="icon-btn" data-close-sheet>×</button>
   </div>
   <div class="sheet-body">
+    <button class="big-action" id="btnCompanyAdd">
+      <span class="big-action-ico">🏢</span>
+      <span><b>إضافة شركة وأصنافها</b><small>تكتب اسم الشركة مرة واحدة، وبعدها تدخّل أصنافها ورا بعض</small></span>
+    </button>
     <button class="big-action" id="btnAddFromMore">
       <span class="big-action-ico">＋</span>
       <span><b>إضافة صنف جديد</b><small>اكتب بيانات الصنف وأسعاره</small></span>
@@ -413,6 +418,58 @@
   </div>
 </div>
 
+<!-- ===== نافذة إضافة شركة وأصنافها (شاشة واحدة، صنف ورا صنف) ===== -->
+<div class="sheet" id="companySheet" hidden>
+  <div class="sheet-grip"></div>
+  <div class="sheet-head">
+    <h2>إضافة شركة وأصنافها</h2>
+    <button class="icon-btn" data-close-sheet>×</button>
+  </div>
+  <div class="sheet-body">
+    <label class="field">
+      <span>اسم الشركة / المورد</span>
+      <input id="c-company" type="text" list="companiesDatalist" placeholder="مثال: أطياب">
+      <small>تكتبها مرة واحدة، وكل الأصناف اللي تحت هتتحفظ تحتها</small>
+    </label>
+
+    <div class="field-group">
+      <div class="field-group-title">الصنف الجديد</div>
+      <label class="field">
+        <span>اسم الصنف</span>
+        <input id="c-name" type="text" placeholder="مثال: عبوة شاي ٤٠ جم">
+      </label>
+      <div class="field-row">
+        <label class="field">
+          <span>عدد الوحدات في الكرتونة</span>
+          <input id="c-pack" type="number" inputmode="numeric" min="1" step="1" placeholder="١٢">
+        </label>
+        <label class="field">
+          <span>سعر الشراء (كرتونة)</span>
+          <input id="c-buyCarton" type="number" inputmode="decimal" min="0" step="0.01" placeholder="—">
+        </label>
+      </div>
+      <div class="field-row">
+        <label class="field">
+          <span>سعر البيع الكلي (كرتونة)</span>
+          <input id="c-sellCarton" type="number" inputmode="decimal" min="0" step="0.01" placeholder="—">
+        </label>
+        <label class="field">
+          <span>سعر البيع الجزئي (كيس)</span>
+          <input id="c-sellPiece" type="number" inputmode="decimal" min="0" step="0.01" placeholder="—">
+        </label>
+      </div>
+      <p class="field-note">سعر شراء الكيس بيتحسب لوحده من سعر الكرتونة ÷ عدد الوحدات.</p>
+    </div>
+
+    <div class="sheet-actions">
+      <button type="button" class="btn btn-primary" id="btnCompanyAddItem">أضف الصنف</button>
+      <button type="button" class="btn btn-ghost" id="btnCompanyDone">خلص</button>
+    </div>
+
+    <div id="companyAdded" class="company-added" hidden></div>
+  </div>
+</div>
+
 <!-- ===== نافذة ورقة الأصناف (اللي بتتبعت للمحلات) ===== -->
 <div class="sheet" id="paperSheet" hidden>
   <div class="sheet-grip"></div>
@@ -421,6 +478,13 @@
     <button class="icon-btn" data-close-sheet>×</button>
   </div>
   <div class="sheet-body">
+    <div class="cols-picker" id="colsPicker">
+      <span class="cols-title">الأعمدة اللي تظهر في الورقة:</span>
+      <label class="col-chip"><input type="checkbox" data-col="company"> الشركة</label>
+      <label class="col-chip"><input type="checkbox" data-col="pack"> عدد الكرتونة</label>
+      <label class="col-chip"><input type="checkbox" data-col="carton"> سعر الكلي</label>
+      <label class="col-chip"><input type="checkbox" data-col="piece"> سعر الجزئي</label>
+    </div>
     <div id="paperPreview" class="paper-preview"></div>
     <button class="big-action" id="btnPaperShare">
       <span class="big-action-ico">📤</span>
