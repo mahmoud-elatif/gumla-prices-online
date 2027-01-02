@@ -242,7 +242,7 @@ app.get('/api/items', async (req, res) => {
 });
 
 // إضافة صنف أو تعديله (نفس الأمر: لو الـ id موجود بيتحدّث)
-app.put('/api/items/:id', needAdmin, async (req, res) => {
+app.put('/api/items/:id', async (req, res) => {
   try{
     const it = { ...req.body, id: req.params.id };
     if(!String(it.name || '').trim()) return res.status(400).json({ error: 'اسم الصنف مطلوب' });
@@ -256,7 +256,7 @@ app.put('/api/items/:id', needAdmin, async (req, res) => {
 });
 
 // حذف صنف
-app.delete('/api/items/:id', needAdmin, async (req, res) => {
+app.delete('/api/items/:id', async (req, res) => {
   try{
     await pool.query(`DELETE FROM items WHERE id = $1`, [req.params.id]);
     res.json({ ok: true });
@@ -268,7 +268,7 @@ app.delete('/api/items/:id', needAdmin, async (req, res) => {
 
 // رفع مجموعة أصناف مرة واحدة (استيراد إكسيل أو استرجاع نسخة احتياطية)
 // replace = true يعني نمسح القديم ونحط الجديد، false يعني نضيف جنب القديم.
-app.post('/api/items/bulk', needAdmin, async (req, res) => {
+app.post('/api/items/bulk', async (req, res) => {
   const items = Array.isArray(req.body && req.body.items) ? req.body.items : null;
   if(!items) return res.status(400).json({ error: 'مفيش أصناف في الطلب' });
   const replace = !!(req.body && req.body.replace);
