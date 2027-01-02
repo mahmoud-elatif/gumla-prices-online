@@ -37,8 +37,13 @@ const state = {
   items: [],          // الأصناف
   query: '',          // كلمة البحث
   company: 'all',     // الشركة المختارة
-  sort: 'company'     // الترتيب
+  sort: 'company',    // الترتيب
+  sheetSel: [],       // الأصناف المختارة في «ورقة أصناف» (معرّفات)
+  sheetQuery: ''      // البحث جوه شاشة الورقة
 };
+
+// مفتاح حفظ اختيار الورقة على الجهاز (عشان ما يتلخبطش كل مرة يفتح)
+const SHEET_KEY = 'gumla_sheet_v1';
 
 /* ====== الاتصال بالسيرفر ====== */
 // التطبيق بقى ليه سيرفر (Node.js) وقاعدة بيانات (Postgres على Neon).
@@ -173,8 +178,8 @@ const PRICE_FIELDS = [
   { key:'pack',      label:'عدد الوحدات داخل الكرتونة' },
   { key:'buyCarton', label:'سعر الكرتونة (شراء)' },
   { key:'buyPiece',  label:'سعر القطعة (شراء)' },
-  { key:'sellCarton',label:'سعر الكرتونة (بيع)' },
-  { key:'sellPiece', label:'سعر القطعة (بيع)' }
+  { key:'sellCarton',label:'سعر البيع الكلي (الكرتونة)' },
+  { key:'sellPiece', label:'سعر البيع الجزئي (الكيس)' }
 ];
 function fieldLabel(key){
   const f = PRICE_FIELDS.find(x => x.key === key);
@@ -311,8 +316,8 @@ function itemCard(it){
       </div>
       <div class="price-box sell">
         <div class="pb-title">بيع</div>
-        <div class="pb-row"><span>كرتونة</span><b>${fmt(c.sellC)}</b></div>
-        <div class="pb-row"><span>قطعة</span><b>${fmt(c.sellP)}</b></div>
+        <div class="pb-row"><span>كلي (كرتونة)</span><b>${fmt(c.sellC)}</b></div>
+        <div class="pb-row"><span>جزئي (كيس)</span><b>${fmt(c.sellP)}</b></div>
       </div>
     </div>
     <div class="profit-line">${profitPill}${piecePill}${marginPill}</div>
@@ -402,6 +407,7 @@ function renderAll(){
   renderCompanies();
   renderKpis();
   fillLists();
+  renderSheetPicker();
 }
 
 // قوائم الاختيار في النماذج (الشركات)
@@ -491,28 +497,24 @@ function autoLink(changed){
   const pack = num($('#f-pack').value);
   if(!pack || pack <= 0) return;   // من غير عدد وحدات مفيش حساب
 
-  const pairs = [
-    { carton:'#f-buyCarton',  piece:'#f-buyPiece'  },   // الشراء
-    { carton:'#f-sellCarton', piece:'#f-sellPiece' }    // البيع
-  ];
+  // مهم: الربط الأوتوماتيك بقى للشراء بس.
+  // أسعار البيع (الكلي للكرتونة والجزئي للكيس) بقت بتتكتب بإيد المستخدم،
+  // كل واحدة لوحدها، لأن سعر الكيس مش لازم يساوي الكرتونة ÷ عدد الوحدات.
+  const cEl = $('#f-buyCarton'), pEl = $('#f-buyPiece');
 
-  pairs.forEach(p => {
-    const cEl = $(p.carton), pEl = $(p.piece);
-
-    if(changed === p.carton){
-      // كتب سعر الكرتونة -> نحسب سعر القطعة
-      const c = num(cEl.value);
-      pEl.value = (c === null) ? '' : round2(c / pack);
-    }else if(changed === p.piece){
-      // كتب سعر القطعة -> نحسب سعر الكرتونة
-      const v = num(pEl.value);
-      cEl.value = (v === null) ? '' : round2(v * pack);
-    }else if(changed === '#f-pack'){
-      // غيّر عدد الوحدات -> نعيد حساب سعر القطعة من سعر الكرتونة لو موجود
-      const c = num(cEl.value);
-      if(c !== null) pEl.value = round2(c / pack);
-    }
-  });
+  if(changed === '#f-buyCarton'){
+    // كتب سعر شراء الكرتونة -> نحسب سعر شراء القطعة
+    const c = num(cEl.value);
+    pEl.value = (c === null) ? '' : round2(c / pack);
+  }else if(changed === '#f-buyPiece'){
+    // كتب سعر شراء القطعة -> نحسب سعر شراء الكرتونة
+    const v = num(pEl.value);
+    cEl.value = (v === null) ? '' : round2(v * pack);
+  }else if(changed === '#f-pack'){
+    // غيّر عدد الوحدات -> نعيد حساب سعر شراء القطعة من سعر الكرتونة لو موجود
+    const c = num(cEl.value);
+    if(c !== null) pEl.value = round2(c / pack);
+  }
 }
 
 /* ---------- ٤) الإضافة والتعديل والحذف ---------- */
@@ -945,7 +947,7 @@ function buildListShot(){
   const rows = items.slice(0, 60).map(it => {
     const c = calc(it);
     const price = c.sellC === null ? '—' : fmt(c.sellC);
-    const piece = c.sellP === null ? '' : ' · قطعة ' + fmt(c.sellP);
+    const piece = c.sellP === null ? '' : ' · كيس ' + fmt(c.sellP);
     const pr = c.cartonProfit === null ? '' : ' (ربح ' + fmt(c.cartonProfit) + ')';
     const comp = it.company ? '<span class="shot-company">' + escapeHtml(it.company) + '</span> ' : '';
     return '<div class="shot-row"><span class="n">' + comp + escapeHtml(it.name) + '</span><span>' + price + piece + pr + '</span></div>';
@@ -973,9 +975,9 @@ function buildItemShot(it){
     '<div class="shot-item-pack">' + 'عدد الوحدات داخل الكرتونة: ' + (c.pack ? c.pack : '—') + '</div>' +
     '<div class="shot-grid">' +
       '<div class="shot-cell buy">شراء كرتونة<b>' + fmt(c.buyC) + '</b></div>' +
-      '<div class="shot-cell sell">بيع كرتونة<b>' + fmt(c.sellC) + '</b></div>' +
+      '<div class="shot-cell sell">بيع كلي (كرتونة)<b>' + fmt(c.sellC) + '</b></div>' +
       '<div class="shot-cell buy">شراء قطعة<b>' + fmt(c.buyP) + '</b></div>' +
-      '<div class="shot-cell sell">بيع قطعة<b>' + fmt(c.sellP) + '</b></div>' +
+      '<div class="shot-cell sell">بيع جزئي (كيس)<b>' + fmt(c.sellP) + '</b></div>' +
     '</div>' +
     '<div class="shot-total">ربح الكرتونة: ' + (c.cartonProfit === null ? '—' : fmt(c.cartonProfit)) + '<br>ربح القطعة: ' + (c.pieceProfit === null ? '—' : fmt(c.pieceProfit)) +
     (c.margin === null ? '' : '<br>نسبة الربح: ' + fmt(Math.round(c.margin)) + '٪') + '</div>' +
@@ -998,12 +1000,152 @@ function shootScreen(){
   setTimeout(() => shareElement($('#app'), 'جدول-الجملة-' + Date.now() + '.png', 'جدول أسعار جملة أونلاين'), 260);
 }
 
+/* ---------- ٦-ج) ورقة أصناف: تختار أصناف من أي شركة وتطلع ورقة واحدة ---------- */
+
+// قراءة الاختيار المحفوظ على الجهاز
+function loadSheetSel(){
+  try{
+    const raw = localStorage.getItem(SHEET_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    state.sheetSel = Array.isArray(arr) ? arr.map(String) : [];
+  }catch(e){ state.sheetSel = []; }
+}
+
+// حفظ الاختيار على الجهاز
+function saveSheetSel(){
+  try{ localStorage.setItem(SHEET_KEY, JSON.stringify(state.sheetSel)); }catch(e){}
+}
+
+// الأصناف المختارة اللي لسه موجودة في الجدول
+function selectedItems(){
+  const set = new Set(state.sheetSel);
+  return state.items.filter(it => set.has(it.id));
+}
+
+// ترتيب ورقة الأسعار: بالشركة وبعدها بالاسم
+function paperItems(){
+  return selectedItems().slice().sort((a,b) =>
+    String(a.company || '').localeCompare(String(b.company || ''), 'ar') ||
+    String(a.name).localeCompare(String(b.name), 'ar'));
+}
+
+// شاشة الاختيار: كل الأصناف بعلامة صح جنب اللي مختاره
+function renderSheetPicker(){
+  const box = $('#sheetPicker');
+  if(!box) return;
+
+  // بنشيل من الاختيار أي صنف اتحذف من الجدول
+  const ids = new Set(state.items.map(it => it.id));
+  const before = state.sheetSel.length;
+  state.sheetSel = state.sheetSel.filter(id => ids.has(id));
+  if(state.sheetSel.length !== before) saveSheetSel();
+
+  const q = norm(state.sheetQuery);
+  const list = state.items.filter(it => !q || norm(it.name).includes(q) || norm(it.company).includes(q));
+  const set = new Set(state.sheetSel);
+
+  $('#sheetCount').textContent = 'مختار: ' + selectedItems().length;
+  $('#sheetPickerEmpty').hidden = state.items.length > 0;
+
+  const sorted = list.slice().sort((a,b) =>
+    String(a.company || '').localeCompare(String(b.company || ''), 'ar') ||
+    String(a.name).localeCompare(String(b.name), 'ar'));
+
+  box.innerHTML = sorted.map(it => {
+    const c = calc(it);
+    const on = set.has(it.id);
+    return `<label class="pick-row${on ? ' is-on' : ''}">
+      <input type="checkbox" data-pick-item="${it.id}" ${on ? 'checked' : ''}>
+      <span class="pick-body">
+        <span class="pick-name">${escapeHtml(it.name)}</span>
+        <span class="pick-comp">🏢 ${escapeHtml(it.company || 'بدون شركة')}</span>
+      </span>
+      <span class="pick-prices">
+        <span class="pp"><small>كلي</small><b>${fmt(c.sellC)}</b></span>
+        <span class="pp"><small>جزئي</small><b>${fmt(c.sellP)}</b></span>
+      </span>
+    </label>`;
+  }).join('');
+}
+
+// الورقة نفسها: نفس الشكل في المعاينة والتصوير والطباعة
+function paperHtml(){
+  const items = paperItems();
+  const rows = items.map(it => {
+    const c = calc(it);
+    return '<tr>' +
+      '<td class="pn">' + escapeHtml(it.name) + '</td>' +
+      '<td class="pc">' + escapeHtml(it.company || '—') + '</td>' +
+      '<td class="pk">' + (c.pack ? c.pack : '—') + '</td>' +
+      '<td class="pv">' + fmt(c.sellC) + '</td>' +
+      '<td class="pv">' + fmt(c.sellP) + '</td>' +
+    '</tr>';
+  }).join('');
+
+  return '<div class="shot paper">' +
+    '<div class="shot-head"><div><div class="shot-title">ورقة أسعار</div>' +
+    '<div class="shot-sub">' + new Date().toLocaleDateString('ar-EG') + ' · ' + items.length + ' صنف</div></div>' +
+    '<div class="shot-sub">جملة أونلاين</div></div>' +
+    '<table class="paper-table"><thead><tr>' +
+      '<th>الصنف</th><th>الشركة</th><th>عدد/كرتونة</th><th>الكلي (كرتونة)</th><th>الجزئي (كيس)</th>' +
+    '</tr></thead><tbody>' + rows + '</tbody></table>' +
+    '<div class="shot-foot">تم التطوير بواسطة Top Target Tech · 0100 420 0795</div></div>';
+}
+
+// نفس الورقة كلام جاهز للنسخ في واتساب
+function paperText(){
+  const items = paperItems();
+  const lines = ['ورقة أسعار — ' + new Date().toLocaleDateString('ar-EG'), ''];
+  items.forEach(it => {
+    const c = calc(it);
+    const comp = it.company ? ' (' + it.company + ')' : '';
+    lines.push('• ' + it.name + comp + ': كرتونة ' + fmt(c.sellC) + ' · كيس ' + fmt(c.sellP));
+  });
+  lines.push('', 'جملة أونلاين');
+  return lines.join('\n');
+}
+
+// فتح معاينة الورقة
+function openPaper(){
+  if(!selectedItems().length){ toast('علّم على صنف واحد على الأقل الأول'); return; }
+  $('#paperPreview').innerHTML = paperHtml();
+  openSheet('#paperSheet');
+}
+
+// نسخ كلام الورقة (مع بديل لو النسخ مش مسموح)
+async function copyPaper(){
+  const text = paperText();
+  try{
+    await navigator.clipboard.writeText(text);
+    toast('اتنسخ — الصقه في واتساب');
+  }catch(e){
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    try{ document.execCommand('copy'); toast('اتنسخ — الصقه في واتساب'); }
+    catch(err){ toast('مش قادر أنسخ — جرّب المشاركة كصورة'); }
+    ta.remove();
+  }
+}
+
+// طباعة الورقة أو حفظها PDF
+function printPaper(){
+  const area = $('#printArea');
+  area.innerHTML = paperHtml();
+  setTimeout(() => {
+    window.print();
+    setTimeout(() => { area.innerHTML = ''; }, 1000);
+  }, 80);
+}
+
 /* ---------- ٦-ب) تبديل الشاشات ---------- */
 
 // بتفتح شاشة وتقفل الباقي وتظبط التاب النشط
 function switchScreen(name){
   $$('.tab').forEach(t => t.classList.toggle('is-active', t.dataset.screen === name));
   $$('.screen').forEach(s => s.classList.toggle('is-active', s.id === 'screen-' + name));
+  if(name === 'sheet') renderSheetPicker();
   window.scrollTo({ top:0, behavior:'smooth' });
 }
 
@@ -1111,6 +1253,46 @@ function bindEvents(){
     setTimeout(() => shootHtml(buildItemShot(it), 'صنف-' + it.name + '.png', it.name), 260);
   });
 
+  // ورقة الأصناف: البحث والاختيار
+  $('#sheetSearch').addEventListener('input', e => {
+    state.sheetQuery = e.target.value;
+    renderSheetPicker();
+  });
+  $('#sheetPicker').addEventListener('change', e => {
+    const cb = e.target.closest('[data-pick-item]');
+    if(!cb) return;
+    const id = cb.dataset.pickItem;
+    const set = new Set(state.sheetSel);
+    if(cb.checked) set.add(id); else set.delete(id);
+    state.sheetSel = Array.from(set);
+    saveSheetSel();
+    renderSheetPicker();
+  });
+  $('#btnSheetAll').addEventListener('click', () => {
+    const q = norm(state.sheetQuery);
+    const list = state.items.filter(it => !q || norm(it.name).includes(q) || norm(it.company).includes(q));
+    const set = new Set(state.sheetSel);
+    list.forEach(it => set.add(it.id));
+    state.sheetSel = Array.from(set);
+    saveSheetSel();
+    renderSheetPicker();
+  });
+  $('#btnSheetClear').addEventListener('click', () => {
+    state.sheetSel = [];
+    saveSheetSel();
+    renderSheetPicker();
+  });
+  $('#btnSheetShow').addEventListener('click', openPaper);
+
+  // أزرار الورقة
+  $('#btnPaperShare').addEventListener('click', () => {
+    const html = paperHtml();
+    closeSheets();
+    setTimeout(() => shootHtml(html, 'ورقة-أسعار-' + Date.now() + '.png', 'ورقة أسعار'), 260);
+  });
+  $('#btnPaperCopy').addEventListener('click', copyPaper);
+  $('#btnPaperPrint').addEventListener('click', printPaper);
+
   // خلفية النافذة تقفلها
   $('#backdrop').addEventListener('click', () => closeSheets());
 
@@ -1122,6 +1304,7 @@ function bindEvents(){
 
 // بدء التطبيق: بنجيب البيانات من السيرفر الأول، وبعدها نشغّل الشاشة
 async function startApp(){
+  loadSheetSel();
   bindEvents();
   try{
     await loadData();

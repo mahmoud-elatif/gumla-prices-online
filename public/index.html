@@ -147,6 +147,35 @@
       <div id="profitList" class="list"></div>
     </section>
 
+    <!-- ===== شاشة ورقة الأصناف: تختار أصناف من أي شركة وتطلع ورقة واحدة ===== -->
+    <section id="screen-sheet" class="screen">
+      <div class="profit-head">
+        <h2>ورقة أصناف للمحلات</h2>
+        <p>علّم على الأصناف اللي عايزها — من أي شركة — واطلع ورقة واحدة بأسعارها تبعتها للمحل.</p>
+      </div>
+
+      <div class="sheet-search">
+        <input id="sheetSearch" type="search" inputmode="search" autocomplete="off" placeholder="ابحث في الأصناف…">
+      </div>
+
+      <div class="sheet-bar">
+        <span id="sheetCount" class="list-count">مختار: ٠</span>
+        <div class="sheet-bar-actions">
+          <button type="button" class="mini-btn" id="btnSheetAll">اختار الكل</button>
+          <button type="button" class="mini-btn" id="btnSheetClear">مسح الاختيار</button>
+        </div>
+      </div>
+
+      <div id="sheetPicker" class="picker-list"></div>
+      <div id="sheetPickerEmpty" class="empty" hidden>
+        <div class="empty-icon">📄</div>
+        <h2>مفيش أصناف لسه</h2>
+        <p>ضيف أصناف من شاشة «إضافة» الأول، وبعدها تختار منها هنا.</p>
+      </div>
+
+      <button type="button" class="btn btn-primary btn-wide" id="btnSheetShow">اعرض الورقة</button>
+    </section>
+
   <style>
 /* ===== فوتر Top Target Tech — آخر كل صفحة: لوجو + اسم الشركة + رقم + واتساب ===== */
 .ttt-credit{--ttt-fg:#6b584a;--ttt-line:rgba(23,17,13,.12);--ttt-wa:#1faa55;
@@ -202,6 +231,9 @@
     </button>
     <button class="tab" data-screen="profit">
       <span class="tab-ico">٪</span><span>الأرباح</span>
+    </button>
+    <button class="tab" data-screen="sheet">
+      <span class="tab-ico">📄</span><span>ورقة</span>
     </button>
     <button class="tab tab-add" data-open-add>
       <span class="tab-ico">＋</span><span>إضافة</span>
@@ -263,14 +295,17 @@
       <div class="field-group-title sell">أسعار البيع (اللي بتبيع بيه)</div>
       <div class="field-row">
         <label class="field">
-          <span>سعر الكرتونة</span>
+          <span>سعر البيع الكلي (الكرتونة)</span>
           <input id="f-sellCarton" type="number" inputmode="decimal" min="0" step="0.01" placeholder="—">
+          <small>لما حد ياخد الكرتونة كاملة</small>
         </label>
         <label class="field">
-          <span>سعر القطعة</span>
+          <span>سعر البيع الجزئي (الكيس / القطعة)</span>
           <input id="f-sellPiece" type="number" inputmode="decimal" min="0" step="0.01" placeholder="—">
+          <small>لما حد ياخد كيس واحد بس</small>
         </label>
       </div>
+      <p class="field-note">السعرين دول بتكتبهم براحتك — الجزئي مش لازم يكون الكلي ÷ عدد الوحدات، سيبك منه لو مش عايزه.</p>
     </div>
 
     <!-- معاينة الربح بتتحدث وانت بتكتب -->
@@ -378,7 +413,34 @@
   </div>
 </div>
 
+<!-- ===== نافذة ورقة الأصناف (اللي بتتبعت للمحلات) ===== -->
+<div class="sheet" id="paperSheet" hidden>
+  <div class="sheet-grip"></div>
+  <div class="sheet-head">
+    <h2>ورقة الأصناف</h2>
+    <button class="icon-btn" data-close-sheet>×</button>
+  </div>
+  <div class="sheet-body">
+    <div id="paperPreview" class="paper-preview"></div>
+    <button class="big-action" id="btnPaperShare">
+      <span class="big-action-ico">📤</span>
+      <span><b>مشاركة الورقة كصورة</b><small>تبعتها واتساب أو تحفظها</small></span>
+    </button>
+    <button class="big-action" id="btnPaperCopy">
+      <span class="big-action-ico">📋</span>
+      <span><b>نسخ الأسعار كلام</b><small>تحطها في رسالة واتساب عادي</small></span>
+    </button>
+    <button class="big-action" id="btnPaperPrint">
+      <span class="big-action-ico">🖨️</span>
+      <span><b>طباعة / حفظ PDF</b><small>تطبعها ورق أو تحفظها ملف</small></span>
+    </button>
+  </div>
+</div>
+
 <div class="toast" id="toast" hidden></div>
+
+<!-- مكان الورقة وقت الطباعة (مخفي عن الشاشة) -->
+<div id="printArea" class="print-area"></div>
 
 <!-- مكان بيتحط فيه الكارت اللي بنصوره (مخفي عن الشاشة) -->
 <div id="shareStage" class="share-stage" aria-hidden="true"></div>
